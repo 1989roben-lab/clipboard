@@ -1,4 +1,5 @@
 """Entry and todo operations. Each todo list is one atomic MongoDB document."""
+from datetime import datetime, timedelta
 from .storage import ApiError, now, public_entry, stored_names
 MAX_CONTENT_BYTES = 200 * 1024
 MAX_NOTE_BYTES = 12 * 1024
@@ -13,13 +14,21 @@ def check_total(items):
 def todo(doc):
     require(doc['entry_type'] == 'todo', '只能操作待办清单')
 
+def touch_todo(doc):
+    """Advance the list timestamp even when two writes land in the same millisecond."""
+    stamp = now()
+    previous = doc['updated_at']
+    if datetime.fromisoformat(stamp.replace('Z', '+00:00')) <= datetime.fromisoformat(previous.replace('Z', '+00:00')):
+        stamp = (datetime.fromisoformat(previous.replace('Z', '+00:00')) + timedelta(milliseconds=1)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+    doc['updated_at'] = stamp
+    return stamp
+
 class EntryService:
     def __init__(self, repository, unlink):
         self.repo, self.unlink = repository, unlink
 
     def insert(self, doc):
         self.repo.insert(doc)
-        self.unlink(self.repo.prune(doc['id']))
         return public_entry(doc)
 
     def create(self, payload):
@@ -38,7 +47,7 @@ class EntryService:
         check_total(items)
         stamp = now()
         for i in items:
-            i.update(id=self.repo.next_id('todo_items'), created_at=stamp, updated_at=stamp)
+            i.update(id=self.repo.next_id('todo_items'), created_at=stamp)
         return self.insert(self.repo.new_entry(entry_type='todo', items=items))
 
     def update(self, entry_id, payload):
@@ -64,11 +73,14 @@ class EntryService:
                     seen.add(item_id)
                 items.append(dict(id=item_id, content=content.strip(), stage=stage))
             check_total(items)
-            stamp = now()
+            if [(i['id'], i['content'], i['stage']) for i in items] == [
+                    (i['id'], i['content'], i['stage']) for i in doc['items']]:
+                return public_entry(doc)
+            stamp = touch_todo(doc)
             for i in items:
                 previous = old.get(i['id'], {})
-                i.update(id=i['id'] or self.repo.next_id('todo_items'), created_at=previous.get('created_at', stamp), updated_at=stamp)
-            doc.update(items=items, updated_at=stamp)
+                i.update(id=i['id'] or self.repo.next_id('todo_items'), created_at=previous.get('created_at', stamp))
+            doc['items'] = items
         else:
             content = payload.get('content')
             require(isinstance(content, str), '内容必须是文本')
@@ -92,8 +104,11 @@ class EntryService:
             require(isinstance(payload['content'], str) and bool(payload['content'].strip()), '待办项目内容不能为空')
             payload['content'] = payload['content'].strip()
         doc, item = self.repo.item(item_id)
-        item.update(payload, updated_at=now())
+        if all(item[key] == value for key, value in payload.items()):
+            return {'entry_id': doc['id'], 'item': {k: item[k] for k in ('id', 'content', 'stage')}}
+        item.update(payload)
         check_total(doc['items'])
+        touch_todo(doc)
         self.repo.replace(doc)
         return {'entry_id': doc['id'], 'item': {k: item[k] for k in ('id', 'content', 'stage')}}
 
@@ -104,7 +119,10 @@ class EntryService:
         todo(doc)
         old = {i['id']: i for i in doc['items']}
         require(set(ids) == set(old), '清单项目已变化，请刷新后重试', 409)
+        if ids == [i['id'] for i in doc['items']]:
+            return public_entry(doc)
         doc['items'] = [old[i] for i in ids]
+        touch_todo(doc)
         return public_entry(self.repo.replace(doc))
 
     def structure(self, item_id, payload):
@@ -119,18 +137,21 @@ class EntryService:
         require(action == 'insert' or payload.get('expected') == item['content'], '待办内容已在别处修改，请取消编辑并刷新后重试', 409)
         index = doc['items'].index(item)
         focus = item_id
+        if action == 'split' and (parts == ['', item['content']] or parts == [item['content'], '']):
+            return {'entry': public_entry(doc), 'focus_id': focus}
         if action == 'delete' or (action == 'split' and not any(parts)):
             doc['items'].pop(index)
         elif action == 'split':
-            item.update(content=parts[0] or parts[1], updated_at=now())
+            item['content'] = parts[0] or parts[1]
             if all(parts):
                 focus = self.repo.next_id('todo_items')
-                doc['items'].insert(index + 1, dict(id=focus, content=parts[1], stage=1, created_at=now(), updated_at=now()))
+                doc['items'].insert(index + 1, dict(id=focus, content=parts[1], stage=1, created_at=now()))
         else:
             focus = self.repo.next_id('todo_items')
-            doc['items'].insert(index + (payload['side'] == 'after'), dict(id=focus, content=parts[0], stage=1, created_at=now(), updated_at=now()))
+            doc['items'].insert(index + (payload['side'] == 'after'), dict(id=focus, content=parts[0], stage=1, created_at=now()))
         check_total(doc['items'])
         if doc['items']:
+            touch_todo(doc)
             result = public_entry(self.repo.replace(doc))
         else:
             require(self.repo.entries.delete_one({'_id': doc['_id'], '_rev': doc['_rev']}).deleted_count == 1, '清单已变化，请刷新后重试', 409)

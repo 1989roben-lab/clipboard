@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit, parse_qs
 from pymongo.errors import PyMongoError
 from memory.config import *
+from memory import memberships
 from memory.storage import Repository, ApiError, entry_images
 from memory.entries import EntryService, require
 from memory.attachments import AttachmentService, detect_image_type, clean_filename
@@ -54,6 +55,10 @@ class ClipboardHandler(BaseHTTPRequestHandler):
             require(UPLOAD_DIR.is_dir() and os.access(UPLOAD_DIR, os.R_OK | os.W_OK), '附件目录不可用', 503)
             self.send_json(200, {'status': 'ok'})
             return
+        if path == '/api/memberships':
+            cards = self.server.repository.db.memberships.find({}, {'_id': 0})
+            self.send_json(200, {'memberships': list(cards)})
+            return
         if path == '/api/entries':
             q = parse_qs(url.query, keep_blank_values=True).get('q', [''])[0]
             self.send_json(200, {'entries': self.server.repository.list_entries(q)})
@@ -75,6 +80,18 @@ class ClipboardHandler(BaseHTTPRequestHandler):
     def mutate(self, method):
         path = self.path
         service, attachments = self.server.entries, self.server.attachments
+        card = re.fullmatch(r'/api/memberships/([1-9][0-9]{0,17})', path)
+        if card and method == 'DELETE':
+            result = self.server.repository.db.memberships.delete_one({'_id': int(card[1])})
+            require(result.deleted_count, '会员卡不存在', 404)
+            self.send_json(200, {'deleted': 1})
+            return
+        if (method == 'POST' and path == '/api/memberships') or (method == 'PATCH' and card):
+            payload = self.read_json_body()
+            if payload is not None:
+                saved = memberships.save(self.server.repository, payload, int(card[1]) if card else None)
+                self.send_json(200 if card else 201, {'membership': saved})
+            return
         draft = DRAFT_IMAGE_PATH.fullmatch(path)
         if draft and method == 'PUT':
             try:
@@ -342,7 +359,7 @@ class ClipboardHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'unsafe-inline'; "
+            "default-src 'self'; script-src 'unsafe-inline'; worker-src 'self'; "
             "style-src 'unsafe-inline'; img-src 'self' data: blob:; "
             "connect-src 'self'; frame-ancestors 'none'",
         )

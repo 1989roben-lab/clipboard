@@ -1173,12 +1173,6 @@
           padding-left: max(12px, env(safe-area-inset-left));
         }
 
-        .header-actions {
-          display: grid;
-          grid-template-columns: max-content max-content;
-          justify-content: start;
-        }
-
         .install-modal,
         .camera-modal {
           min-height: 100vh;
@@ -1861,14 +1855,95 @@
         .todo-mode-button { grid-column: auto; }
         .composer-tools .hint { grid-column: 1 / -1; }
       }
-      .memory-search { display:flex; gap:8px; align-items:center; margin:0 0 18px; }
-      .memory-search input { flex:1; min-width:0; width:100%; min-height:42px; padding:9px 13px; font:inherit; font-size:14px; color:#26384b; background:rgba(255,255,255,.84); border:1px solid rgba(82,119,155,.27); border-radius:13px; box-shadow:inset 0 1px 2px rgba(39,74,109,.04); }
-      .memory-search input::placeholder { color:#708299; }
-      .memory-search input:focus { outline:2px solid rgba(0,122,255,.45); outline-offset:1px; border-color:#478fdf; background:#fff; }
-      .memory-search button { flex-shrink:0; min-height:42px; font-size:13px; }
+      .header-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        max-width: 100%;
+        gap: 0;
+      }
+      .header-controls {
+        grid-area: 1 / 1;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .header-actions.search-open .header-controls { visibility: hidden; }
+      .header-controls .status-pill,
+      .header-controls button { min-height: 44px; }
+      #open-members { min-width: 44px; }
+      .search-toggle { width: 44px; padding: 0; display: inline-grid; place-items: center; }
+      .search-toggle svg { width: 18px; height: 18px; }
+      .memory-search {
+        grid-area: 1 / 1;
+        align-self: center;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-width: 0;
+        margin: 0;
+      }
+      .search-field { position: relative; flex: 1; min-width: 0; }
+      .memory-search input {
+        width: 100%; min-width: 0; min-height: 44px; padding: 9px 44px 9px 13px;
+        font: inherit; font-size: 14px; color: #26384b;
+        background: rgba(255,255,255,.48); border: 0; border-radius: 999px;
+        box-shadow: 0 8px 22px rgba(55,76,103,.1);
+        -webkit-backdrop-filter: blur(22px) saturate(180%);
+        backdrop-filter: blur(22px) saturate(180%);
+      }
+      .memory-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+      .memory-search input::placeholder { color: #708299; }
+      .memory-search input:focus { outline: 2px solid rgba(0,122,255,.45); outline-offset: 1px; }
+      #clear-search {
+        position: absolute; right: 0; top: 0; width: 44px; min-height: 44px;
+        padding: 0; border: 0; border-radius: 999px; background: transparent;
+        color: #526477; font: inherit; font-size: 22px; cursor: pointer;
+      }
+      #cancel-search { flex: none; min-height: 44px; }
+      @media (max-width: 640px) {
+        .memory-search input { font-size: 16px; }
+      }
       .search-highlight { color:#343015; background:#fff0a6; border-radius:3px; box-shadow:0 0 0 2px #fff0a6; }
       .search-file-match { display:block; margin:8px 0; color:#526477; font-size:13px; }
       [hidden] { display:none !important; }
+      @media (max-width: 480px) {
+        .header-controls { gap: 5px; }
+        .header-controls .install-button { flex-basis: 100%; }
+        .header-controls .status-pill, .header-controls .refresh-button { padding-inline: 7px; }
+      }
+      .member-dialog {
+        width: min(490px, calc(100% - 24px)); max-width: none;
+        max-height: 85vh; max-height: 85dvh; margin: auto; padding: 18px;
+        border: 0; border-radius: 22px; color: #202936; background: white;
+        box-shadow: 0 20px 70px #10243830; overscroll-behavior: contain;
+      }
+      .member-dialog::backdrop { background: #10243855; }
+      #members[open] { display: flex; flex-direction: column; gap: 12px; }
+      .member-bar, .member-row { display: flex; align-items: center; gap: 8px; }
+      .member-bar h2 { margin: 0 auto 0 0; font-size: 18px; }
+      .member-dialog button { min-height: 44px; min-width: 44px; padding: 0 10px; font-size: 14px; }
+      .member-dialog button:not(.primary) { background: #f0f6ff; color: #065dbd; border: none; border-radius: 24px; }
+      .member-dialog #member-delete { margin-right: auto; background: #fff1f0; color: #b62421; }
+      .member-dialog input {
+        display: block; width: 100%; min-width: 0; height: 44px; padding: 0 10px;
+        font: inherit; font-size: 16px; color: inherit; background: #f7f9fc;
+        border: 1px solid #dde6f0; border-radius: 12px;
+      }
+      #member-form label { display: block; margin: 16px 0; font-size: 14px; }
+      #member-form input { margin-top: 6px; }
+      #member-form .member-bar { justify-content: flex-end; }
+      #member-error { color: #b62421; overflow-wrap: anywhere; }
+      #member-list { overflow-y: auto; font-size: 14px; }
+      .member-row { padding: 12px 0; border-bottom: 1px solid #eaf0f6; }
+      .member-row div { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+      .member-row time { display: block; font-size: 13px; color: #607080; font-weight: normal; margin-top: 5px; }
+      .member-row span { font-size: 13px; font-weight: 600; }
+      .member-row .expired { color: #697583; }
+      .member-row .urgent { color: #bf2929; }
+      .member-row .soon { color: #ab5000; }
+      .member-row .valid { color: #08774c; }
     </style>
   </head>
   <body>
@@ -1883,30 +1958,47 @@
           </p>
         </div>
         <div class="header-actions">
-          <button
-            class="install-button"
-            id="install-button"
-            type="button"
-            hidden
-          >
-            安装 Memory
-          </button>
-          <div
-            class="status-pill"
-            id="service-status"
-            aria-label="服务器在线"
-            aria-live="polite"
-          >
-            <span class="status-dot"></span>
-            <span id="status-text">服务器在线</span>
+          <div class="header-controls" id="header-controls">
+            <button
+              class="install-button"
+              id="install-button"
+              type="button"
+              hidden
+            >
+              安装 Memory
+            </button>
+            <div
+              class="status-pill"
+              id="service-status"
+              aria-label="服务器在线"
+              aria-live="polite"
+            >
+              <span class="status-dot"></span>
+              <span id="status-text">服务器在线</span>
+            </div>
+            <button class="refresh-button" id="open-members" type="button" aria-haspopup="dialog">会员</button>
+            <button
+              class="refresh-button"
+              id="force-refresh"
+              type="button"
+            >
+              强制刷新
+            </button>
+            <button class="refresh-button search-toggle" id="open-search" type="button"
+              aria-label="搜索记忆" aria-expanded="false" aria-controls="header-search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4.5 4.5"></path>
+              </svg>
+            </button>
           </div>
-          <button
-            class="refresh-button"
-            id="force-refresh"
-            type="button"
-          >
-            强制刷新
-          </button>
+          <div class="memory-search" id="header-search" role="search" aria-label="搜索记忆" hidden>
+            <label class="visually-hidden" for="memory-search">搜索正文、待办、说明和文件名</label>
+            <div class="search-field">
+              <input id="memory-search" type="search" maxlength="200" autocomplete="off" placeholder="搜索记忆…" />
+              <button id="clear-search" type="button" aria-label="清除搜索" hidden>×</button>
+            </div>
+            <button id="cancel-search" class="refresh-button" type="button">取消</button>
+          </div>
         </div>
       </header>
 
@@ -1991,11 +2083,6 @@
           <button class="danger" id="clear-button" type="button" disabled>
             清空全部
           </button>
-        </div>
-        <div class="memory-search" role="search" aria-label="搜索记忆">
-          <label class="visually-hidden" for="memory-search">搜索正文、待办、说明和文件名</label>
-          <input id="memory-search" type="search" maxlength="200" autocomplete="off" placeholder="搜索记忆、待办或文件名…" />
-          <button id="clear-search" class="secondary" type="button" hidden>清除搜索</button>
         </div>
         <div class="history" id="history" aria-live="polite">
           <div class="loading">正在读取记忆……</div>
@@ -2085,6 +2172,28 @@
       </div>
     </div>
 
+    <dialog class="member-dialog" id="members" aria-labelledby="members-title">
+      <div class="member-bar">
+        <h2 id="members-title">我的会员</h2>
+        <button class="primary" id="member-add">＋ 新增会员</button>
+        <button id="members-close" aria-label="关闭会员窗口">✕</button>
+      </div>
+      <input type="search" id="member-search" aria-label="搜索会员名称" placeholder="搜索会员名称" autocomplete="off">
+      <div id="member-list" aria-live="polite"></div>
+    </dialog>
+    <dialog class="member-dialog" id="member-editor" aria-labelledby="member-title">
+      <form id="member-form" autocomplete="off">
+        <h2 id="member-title"></h2>
+        <label>会员卡名字<input id="member-name" maxlength="100" required autofocus></label>
+        <label>到期日期<input id="member-expires" type="date" required max="9999-12-31"></label>
+        <p id="member-error" role="alert"></p>
+        <div class="member-bar">
+          <button id="member-delete" type="button">删除</button>
+          <button id="member-cancel" type="button">取消</button>
+          <button class="primary" type="submit">保存</button>
+        </div>
+      </form>
+    </dialog>
     <dialog class="image-viewer" id="image-viewer" aria-label="查看大图">
       <div class="image-viewer-stage" id="image-viewer-stage">
         <img class="image-viewer-image" id="image-viewer-image" alt="" />
@@ -2169,8 +2278,29 @@
       let toastTimer;
       let deferredInstallPrompt = null;
       let entries = [];
+      let entriesRendered = false;
       const searchInput = document.querySelector('#memory-search');
       const clearSearch = document.querySelector('#clear-search');
+      const openSearch = document.querySelector('#open-search');
+      const headerSearch = document.querySelector('#header-search');
+      const headerControls = document.querySelector('#header-controls');
+      function setSearchOpen(open) {
+        headerSearch.hidden = !open;
+        headerControls.parentElement.classList.toggle('search-open', open);
+        headerControls.inert = open;
+        if (open) headerControls.setAttribute('aria-hidden', 'true');
+        else headerControls.removeAttribute('aria-hidden');
+        openSearch.setAttribute('aria-expanded', String(open));
+        if (open) searchInput.focus({ preventScroll: true });
+        else {
+          searchInput.value = '';
+          searchComposing = false;
+          scheduleSearch();
+          openSearch.focus({ preventScroll: true });
+        }
+      }
+      openSearch.addEventListener('click', () => setSearchOpen(true));
+      document.querySelector('#cancel-search').addEventListener('click', () => setSearchOpen(false));
       let searchTimer, searchComposing = false, entryRequestSequence = 0;
       function searchQuery() { return searchInput.value.trim(); }
       function searchTerms() { return [...new Set(searchQuery().split(/\s+/).filter(Boolean))]; }
@@ -2207,9 +2337,11 @@
       searchInput.addEventListener('compositionstart', () => { searchComposing = true; clearTimeout(searchTimer); });
       searchInput.addEventListener('compositionend', () => { searchComposing = false; scheduleSearch(); });
       clearSearch.addEventListener('click', () => { searchInput.value = ''; scheduleSearch(); searchInput.focus(); });
+      headerSearch.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.isComposing && !searchComposing) { event.preventDefault(); setSearchOpen(false); }
+      });
       searchInput.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !event.isComposing) { searchInput.value = ''; scheduleSearch(); }
-        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); clearTimeout(searchTimer); loadEntries({force:true}); }
+        if (event.key === 'Enter' && !event.isComposing && !searchComposing) { event.preventDefault(); clearTimeout(searchTimer); loadEntries({force:true}); }
       });
       let pendingImage = null;
       const pendingImages = new Map();
@@ -2446,38 +2578,171 @@
       }
 
       async function checkServerStatus() {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
         try {
-          const response = await fetch("/health", { cache: "no-store" });
+          const response = await fetch("/health", { cache: "no-store", signal: controller.signal });
           setServerStatus(response.ok);
           return response.ok;
         } catch {
           setServerStatus(false);
           return false;
+        } finally {
+          clearTimeout(timeout);
         }
       }
 
       async function api(path, options = {}) {
         let response;
+        let data;
+        // Bound reads after iOS resumes a suspended PWA. Never abort writes.
+        const controller = new AbortController();
+        const timeout = !options.method || options.method === "GET"
+          ? setTimeout(() => controller.abort(), 15000) : null;
         try {
           response = await fetch(path, {
             ...options,
             cache: options.cache || "no-store",
+            signal: options.signal || controller.signal,
             headers: {
               "Content-Type": "application/json",
               ...(options.headers || {}),
             },
           });
+          if (!response.headers.get("content-type")?.includes("application/json")) {
+            throw new Error("服务器返回格式异常，请刷新后重试");
+          }
+          data = await response.json();
           setServerStatus(true);
         } catch (error) {
           setServerStatus(false);
+          if (error.name === "AbortError") throw new Error("连接超时，请检查网络后重试");
           throw error;
+        } finally {
+          clearTimeout(timeout);
         }
-        const data = await response.json().catch(() => ({}));
         if (!response.ok) {
           throw new Error(data.error || `请求失败（${response.status}）`);
         }
         return data;
       }
+
+      function setupMemberships() {
+        const dialog = document.querySelector('#members');
+        const list = document.querySelector('#member-list');
+        const search = document.querySelector('#member-search');
+        const editor = document.querySelector('#member-editor');
+        const form = document.querySelector('#member-form');
+        const name = document.querySelector('#member-name');
+        const expires = document.querySelector('#member-expires');
+        const remove = document.querySelector('#member-delete');
+        const error = document.querySelector('#member-error');
+        const endpoint = '/api/memberships';
+        let cards = [], current = null, saving = false, request = 0, timer;
+
+        function render() {
+          // Date-only strings parse at UTC midnight. Shift now to the Beijing calendar day.
+          const day = 86400000;
+          const today = Math.floor((Date.now() + 8 * 3600000) / day);
+          const query = search.value.trim().toLowerCase();
+          const rows = cards.filter(card => card.name.toLowerCase().includes(query))
+            .map(card => ({card, days: Date.parse(card.expires) / day - today}))
+            .sort((a, b) => (a.days < 0) - (b.days < 0) || a.days - b.days);
+          list.replaceChildren();
+          if (!rows.length) list.textContent = query ? '没有匹配的会员卡' : '还没有会员卡，点击「新增会员」添加';
+          for (const {card, days} of rows) {
+            const row = document.createElement('div');
+            row.className = 'member-row';
+            const title = document.createElement('strong');
+            title.textContent = card.name;
+            const date = document.createElement('time');
+            date.dateTime = card.expires;
+            date.textContent = card.expires + ' 到期';
+            const details = document.createElement('div');
+            details.append(title, date);
+            const status = document.createElement('span');
+            status.className = days < 0 ? 'expired' : days <= 7 ? 'urgent' : days <= 30 ? 'soon' : 'valid';
+            status.textContent = days < 0 ? '已过期' : days === 0 ? '今天到期' : '剩 ' + days + ' 天';
+            const edit = document.createElement('button');
+            edit.textContent = '编辑';
+            edit.onclick = () => editCard(card);
+            row.append(details, status, edit);
+            list.append(row);
+          }
+        }
+
+        function editCard(card) {
+          current = card;
+          document.querySelector('#member-title').textContent = card ? '编辑会员' : '新增会员';
+          name.value = card?.name ?? '';
+          expires.value = card?.expires ?? '';
+          remove.hidden = !card;
+          error.textContent = '';
+          editor.showModal();
+        }
+
+        async function save(deleting) {
+          if (saving) return;
+          if (deleting && !confirm('确定删除会员卡「' + current.name + '」吗？')) return;
+          saving = true;
+          for (const field of form.elements) field.disabled = true;
+          error.textContent = '';
+          try {
+            const result = await api(current ? endpoint + '/' + current.id : endpoint, {
+              method: deleting ? 'DELETE' : current ? 'PATCH' : 'POST',
+              body: deleting ? undefined : JSON.stringify({name: name.value, expires: expires.value}),
+            });
+            if (current) cards = cards.filter(card => card.id !== current.id);
+            if (!deleting) {
+              cards.push(result.membership);
+              if (!result.membership.name.toLowerCase().includes(search.value.trim().toLowerCase())) search.value = '';
+            }
+            editor.close();
+            render();
+          } catch (err) {
+            error.textContent = err.message;
+          } finally {
+            saving = false;
+            for (const field of form.elements) field.disabled = false;
+          }
+        }
+
+        document.querySelector('#open-members').onclick = async () => {
+          const id = ++request;
+          search.value = '';
+          search.disabled = true;
+          const add = document.querySelector('#member-add');
+          add.disabled = true;
+          list.textContent = '正在加载…';
+          dialog.showModal();
+          try {
+            const result = await api(endpoint);
+            if (id !== request || !dialog.open) return;
+            cards = result.memberships;
+            search.disabled = add.disabled = false;
+            render();
+            const midnight = 86400000 - (Date.now() + 8 * 3600000) % 86400000;
+            timer = setTimeout(function refreshDate() {
+              render();
+              timer = setTimeout(refreshDate, 86400000);
+            }, midnight);
+          } catch (err) {
+            if (id === request) list.textContent = '加载失败，请重新打开会员窗口。' + err.message;
+          }
+        };
+        dialog.onclose = () => clearTimeout(timer);
+        document.querySelector('#members-close').onclick = () => dialog.close();
+        document.querySelector('#member-add').onclick = () => editCard(null);
+        search.oninput = render;
+        editor.oncancel = event => { if (saving) event.preventDefault(); };
+        document.querySelector('#member-cancel').onclick = () => editor.close();
+        remove.onclick = () => save(true);
+        form.onsubmit = event => {
+          event.preventDefault();
+          save(false);
+        };
+      }
+      setupMemberships();
 
       function formatTime(value) {
         const date = new Date(value);
@@ -4190,13 +4455,16 @@
 
       function renderEntries({ preserveScroll = false } = {}) {
         if (todoInteractionBusy()) return;
+        entriesRendered = true;
         pageTodoListenerController.abort();
         pageTodoListenerController = new AbortController();
         const scrollState = preserveScroll ? captureScrollState() : null;
         const visibleEntries = entries.filter(matchesSearch);
         clearButton.hidden = Boolean(searchQuery());
         history.replaceChildren();
-        entryCount.textContent = searchQuery() ? `${visibleEntries.length} 条匹配` : (entries.length ? `${entries.length} / 100 条` : "0 条");
+        entryCount.textContent = searchQuery()
+          ? (visibleEntries.length === 100 ? "显示前 100 条匹配" : `${visibleEntries.length} 条匹配`)
+          : `显示 ${visibleEntries.length} 条`;
         clearButton.disabled = entries.length === 0;
 
         if (!visibleEntries.length) {
@@ -4431,7 +4699,7 @@
           if (requestSequence !== entryRequestSequence || query !== searchQuery()) return false;
           if (todoInteractionBusy() || epoch !== todoInteractionEpoch) return false;
           setServerStatus(true);
-          if (!force && entriesAreEqual(data.entries)) return true;
+          if (!force && entriesRendered && entriesAreEqual(data.entries)) return true;
           entries = data.entries;
           renderEntries({ preserveScroll: true });
           return true;
@@ -4439,6 +4707,7 @@
           if (requestSequence !== entryRequestSequence || query !== searchQuery()) return false;
           if (todoInteractionBusy() || epoch !== todoInteractionEpoch) return false;
           if (!silent) {
+            entriesRendered = false;
             history.innerHTML = "";
             const message = document.createElement("div");
             message.className = "empty";
@@ -4529,6 +4798,7 @@
           if (data.entry.type === "todo") setTodoMode(false);
           updateCounter();
           renderEntries();
+          await loadEntries({ silent: true, force: true });
           showToast(
             data.entry.type === "image"
               ? "图片和记忆已存入 Memory"
@@ -5258,6 +5528,7 @@
           await api(`/api/entries/${id}`, { method: "DELETE" });
           entries = entries.filter((entry) => entry.id !== id);
           renderEntries();
+          await loadEntries({ silent: true, force: true });
           showToast("记录已删除");
         } catch (error) {
           showToast(error.message, true);
@@ -5267,7 +5538,7 @@
       async function clearEntries() {
         if (searchQuery()) return;
         const confirmed = window.confirm(
-          "确定清空全部文字、待办、图片和附件吗？服务器中的原始文件与未完成上传也会永久删除，此操作无法撤销。",
+          "确定清空全部历史记忆（包括未显示的记录）、待办、图片和附件吗？服务器中的原始文件与未完成上传也会永久删除，此操作无法撤销。",
         );
         if (!confirmed) return;
         try {
@@ -5548,14 +5819,24 @@
       window.addEventListener("offline", () => setServerStatus(false));
 
       if ("serviceWorker" in navigator) {
+        let hadServiceWorkerController = Boolean(navigator.serviceWorker.controller);
         navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (!hadServiceWorkerController) {
+            hadServiceWorkerController = true;
+            return;
+          }
           if (reloadingForServiceWorker) return;
+          const draft = readDraft();
+          if (draft.content.trim() || draft.images.length || pendingAttachment || todoInteractionBusy()) {
+            showToast("应用已更新，完成编辑后重新打开即可使用新版");
+            return;
+          }
           reloadingForServiceWorker = true;
           window.location.reload();
         });
         window.addEventListener("load", () => {
           navigator.serviceWorker
-            .register("/service-worker.js?v=50", {
+            .register("/service-worker.js?v=54", {
               updateViaCache: "none",
             })
             .then(async (registration) => {

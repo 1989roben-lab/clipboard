@@ -185,7 +185,6 @@ class AttachmentService:
         doc['image_position'] = first['position'] if first else None
         if entry_id is None:
             self.repo.insert(doc)
-            self.entries.unlink(self.repo.prune(doc['id']))
         else:
             self.repo.replace(doc)
         for image in images:
@@ -265,7 +264,6 @@ class AttachmentService:
             doc.update(_id=row['entry_id'], id=row['entry_id'])
             self.repo.insert(doc)
         self.repo.uploads.delete_one({'_id': upload_id})
-        self.unlink(self.repo.prune(doc['id']))
         return public_entry(doc)
 
     def cancel(self, upload_id):

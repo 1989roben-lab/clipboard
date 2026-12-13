@@ -2,13 +2,16 @@
 import copy
 import hashlib
 import os
+import sqlite3
 import tempfile
 import unittest
 import urllib.parse
 from pathlib import Path
-from integration_test import TestServer
+from integration_test import TestServer, decoded_images
 from memory.storage import Repository, ApiError
 from scripts.migrate_sqlite import migrate, read_source
+from scripts.migrate_todo_timestamps import migrate as migrate_todo_timestamps
+from scripts.export_sqlite import export
 
 class SearchTests(unittest.TestCase):
     def setUp(self):
@@ -55,6 +58,89 @@ class SearchTests(unittest.TestCase):
         result = self.search('命中')
         self.assertEqual(result[0]['id'], first['id'])
         self.assertEqual(len(result[0]['items']), 2)
+
+    def test_legacy_item_timestamps_move_to_list_once(self):
+        entry = self.create({'type': 'todo', 'items': ['old', 'new']})
+        self.server.db.entries.update_one({'_id': entry['id']}, {'$set': {
+            'updated_at': '2020-01-01T00:00:00.000Z',
+            'items.0.updated_at': '2021-01-01T00:00:00.000Z',
+            'items.1.updated_at': '2022-01-01T00:00:00.000Z',
+        }})
+        repo = Repository(self.server.mongo_uri)
+        try:
+            self.assertEqual(migrate_todo_timestamps(repo), 1)
+            self.assertEqual(migrate_todo_timestamps(repo), 0)
+            document = repo.get(entry['id'])
+            self.assertEqual(document['updated_at'], '2022-01-01T00:00:00.000Z')
+            self.assertTrue(all('updated_at' not in item for item in document['items']))
+        finally:
+            repo.client.close()
+
+    def test_sqlite_export_uses_list_timestamp_for_items(self):
+        entry = self.create({'type': 'todo', 'items': ['export me']})
+        repo = Repository(self.server.mongo_uri)
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                template = Path(directory) / 'template.db'
+                output = Path(directory) / 'export.db'
+                with sqlite3.connect(template) as connection:
+                    connection.execute('CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_type TEXT, created_at TEXT, updated_at TEXT)')
+                    connection.execute('CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_id INTEGER, content TEXT, stage INTEGER, position INTEGER, created_at TEXT, updated_at TEXT)')
+                    connection.execute('CREATE TABLE file_uploads (upload_id TEXT)')
+                export(repo, template, output)
+                with sqlite3.connect(output) as connection:
+                    self.assertEqual(connection.execute('SELECT updated_at FROM todo_items').fetchone()[0], entry['updated_at'])
+        finally:
+            repo.client.close()
+
+    def test_sqlite_import_promotes_latest_item_timestamp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'legacy.db'
+            with sqlite3.connect(source) as connection:
+                connection.execute('CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_type TEXT, created_at TEXT, updated_at TEXT)')
+                connection.execute('CREATE TABLE todo_items (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_id INTEGER, content TEXT, stage INTEGER, position INTEGER, created_at TEXT, updated_at TEXT)')
+                connection.execute('INSERT INTO entries VALUES (1, ?, ?, ?)', ('todo', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z'))
+                connection.execute('INSERT INTO todo_items VALUES (1, 1, ?, 1, 0, ?, ?)', ('legacy', '2020-01-01T00:00:00.000Z', '2022-01-01T00:00:00.000Z'))
+            documents, _, _ = read_source(source)
+            self.assertEqual(documents[0]['updated_at'], '2022-01-01T00:00:00.000Z')
+            self.assertNotIn('updated_at', documents[0]['items'][0])
+
+    def test_permanent_history_search_download_restart_and_clear(self):
+        note = self.create({'content': '历史唯一文字'})
+        todo = self.create({'type': 'todo', 'items': ['历史唯一待办']})
+        image_bytes = decoded_images()['test.png'][1]
+        image = self.server.upload('历史图片.png', 'image/png', image_bytes)['entry']
+        file = self.server.upload_file('历史附件.txt', 'text/plain', b'original file')['entry']
+        for index in range(120):
+            self.create({'content': f'批量历史 {index}'})
+        # Every creation path must leave earlier records and files intact past 100.
+        self.create({'type': 'todo', 'items': ['新增待办']})
+        self.server.upload('新增图片.png', 'image/png', image_bytes)
+        self.server.upload_file('新增附件.txt', 'text/plain', b'new file')
+        self.assertEqual(self.server.db.entries.count_documents({}), 127)
+        visible = self.search('')
+        self.assertEqual(len(visible), 100)
+        self.assertNotIn(note['id'], [entry['id'] for entry in visible])
+        for keyword, old in [('历史唯一文字', note), ('历史唯一待办', todo), ('历史图片', image), ('历史附件', file)]:
+            self.assertEqual([entry['id'] for entry in self.search(keyword)], [old['id']])
+        self.assertEqual(len(self.search('批量历史')), 100)
+        self.server.stop()
+        self.server.start()
+        self.assertEqual(self.server.db.entries.count_documents({}), 127)
+        self.assertEqual(self.search('历史唯一待办')[0]['items'], todo['items'])
+        for url, original in [(f'/api/images/{image["id"]}', image_bytes), (f'/api/files/{file["id"]}', b'original file')]:
+            data, _ = self.server.call(url)
+            self.assertEqual(data, original)
+        # A pinned old item remains reachable in the main list, with no data loss.
+        self.server.json_call(f'/api/entries/{note["id"]}', 'PATCH', {'pinned': True})
+        self.assertEqual(self.search('')[0]['id'], note['id'])
+        self.server.json_call(f'/api/entries/{note["id"]}', 'DELETE')
+        self.assertEqual(len(self.search('')), 100)
+        self.assertEqual(self.server.db.entries.count_documents({}), 126)
+        cleared = self.server.json_call('/api/entries', 'DELETE')
+        self.assertEqual(cleared['deleted'], 126)
+        self.assertEqual(self.server.db.entries.count_documents({}), 0)
+        self.assertEqual(list((Path(self.temp.name) / 'uploads').iterdir()), [])
 
     def test_compare_and_swap_rejects_stale_document(self):
         e = self.create({'content':'原内容'})

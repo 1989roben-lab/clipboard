@@ -142,7 +142,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await row(ids[0]).locator('[data-stage="5"]').click();
     await page.waitForFunction(() => document.querySelector('.todo-item')?.classList.contains('completed'));
     assert.equal(await input.count(), 0);
-    // Keyboard reordering and mouse dragging persist without moving the card timestamp.
+    // Keyboard reordering and mouse dragging also refresh the card timestamp.
     await row(ids[0]).focus(); await row(ids[0]).press('Alt+ArrowDown');
     await page.waitForFunction(() => !pendingTodoWrites);
     assert.deepEqual((await api('/api/entries')).entries.find(e => e.id === entry.id).items.map(i => i.id), [ids[1], ids[0], ids[2]]);
@@ -154,7 +154,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.waitForFunction(() => !pendingTodoWrites);
     assert.deepEqual((await api('/api/entries')).entries.find(e => e.id === entry.id).items.map(i => i.id), [ids[2], ids[1], ids[0]]);
     assert.equal(await input.count(), 0);
-    assert.equal((await api('/api/entries')).entries.find(e => e.id === entry.id).updated_at, entry.updated_at);
+    assert((await api('/api/entries')).entries.find(e => e.id === entry.id).updated_at > entry.updated_at);
     await page.reload(); assert.equal(await page.locator('.todo-item').first().getAttribute('data-item-id'), String(ids[2]));
     // Failed ordering restores the DOM and leaves server ordering intact.
     await page.route('**/todo-order', route => route.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"清单已变化"}' }));
@@ -288,7 +288,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.waitForFunction(() => inlineTodoEdit?.original === 'Right' && !pendingTodoWrites);
     let structured = await structureRead();
     assert.deepEqual(structured.items.map(i => [i.content,i.stage]), [['Left',4],['Right',1],['Keep',1]]);
-    assert.equal(structured.updated_at, structureTodo.updated_at);
+    assert(structured.updated_at > structureTodo.updated_at);
     await input.press('End'); await input.press('Enter');
     await page.waitForFunction(() => inlineTodoEdit?.itemId < 0 && !pendingTodoWrites);
     assert.equal((await structureRead()).items.length,3);

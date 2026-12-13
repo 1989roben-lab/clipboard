@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from memory.storage import Repository
+from scripts.migrate_todo_timestamps import parsed
 
 def read_source(path):
     c = sqlite3.connect('file:' + str(Path(path).resolve()) + '?mode=ro', uri=True)
@@ -21,10 +22,13 @@ def read_source(path):
         d.update(_id=d['id'], _rev=0)
         if d['entry_type'] == 'todo':
             d['items'] = []
+            item_times = []
             for item in c.execute('SELECT * FROM todo_items WHERE entry_id = ? ORDER BY position, id', (d['id'],)):
                 i = dict(item)
-                i.pop('entry_id'); i.pop('position')
+                if i.get('updated_at'): item_times.append(i['updated_at'])
+                i.pop('entry_id'); i.pop('position'); i.pop('updated_at', None)
                 d['items'].append(i)
+            d['updated_at'] = max([d['updated_at'], *item_times], key=parsed)
         documents.append(d)
     uploads = [dict(r) for r in c.execute('SELECT * FROM file_uploads ORDER BY upload_id')] if 'file_uploads' in tables else []
     for d in uploads:

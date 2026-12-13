@@ -8,7 +8,7 @@ services:
       args:
         HTTP_PROXY: ${HTTP_PROXY:-http://127.0.0.1:7890}
         HTTPS_PROXY: ${HTTPS_PROXY:-http://127.0.0.1:7890}
-    image: memory:50
+    image: memory:54
     container_name: lan-clipboard-8016
     restart: unless-stopped
     init: true
@@ -22,6 +22,10 @@ services:
       - database
     volumes:
       - clipboard-data:/data
+      - ./server.py:/app/server.py:ro
+      - ./static/index.html:/app/static/index.html:ro
+      - ./static/service-worker.js:/app/static/service-worker.js:ro
+      - ./static/manifest.webmanifest:/app/static/manifest.webmanifest:ro
     tmpfs:
       - /tmp
     security_opt:

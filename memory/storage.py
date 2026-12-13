@@ -5,8 +5,8 @@ import threading
 from datetime import datetime, timezone
 from pymongo import MongoClient, ReturnDocument
 
-MAX_ENTRIES = 100
-LOCK = threading.RLock()  # One application worker; serializes retention and file operations.
+from .config import ENTRY_LIST_LIMIT
+LOCK = threading.RLock()  # One application worker; serializes writes and file operations.
 
 class ApiError(Exception):
     def __init__(self, status, message):
@@ -101,17 +101,6 @@ class Repository:
         self.entries.insert_one(doc)
         return doc
 
-    def prune(self, protected_id):
-        overflow = self.entries.count_documents({}) - MAX_ENTRIES
-        if overflow <= 0:
-            return []
-        docs = list(self.entries.find({'_id': {'$ne': protected_id}}))
-        docs.sort(key=lambda d: (d.get('pinned_at') is not None,
-                                 d.get('pinned_at') or d['updated_at'], d['id']))
-        removed = docs[:overflow]
-        self.entries.delete_many({'_id': {'$in': [d['_id'] for d in removed]}})
-        return list({name for doc in removed for name in stored_names(doc)})
-
     def list_entries(self, query=''):
         query = query.strip()
         if len(query) > 200:
@@ -121,5 +110,5 @@ class Repository:
             regex = {'$regex': re.escape(term), '$options': 'i'}
             filters.append({'$or': [{field: regex} for field in ('content', 'filename', 'images.filename', 'items.content')]})
         where = {'$and': filters} if filters else {}
-        docs = self.entries.find(where).sort([('pinned_at', -1), ('updated_at', -1), ('id', -1)]).limit(MAX_ENTRIES)
+        docs = self.entries.find(where).sort([('pinned_at', -1), ('updated_at', -1), ('id', -1)]).limit(ENTRY_LIST_LIMIT)
         return [public_entry(d) for d in docs]

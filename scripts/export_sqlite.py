@@ -26,7 +26,7 @@ def export(repository, template, destination):
                 c.execute('INSERT INTO entries ('+','.join(columns)+') VALUES ('+','.join('?' for _ in columns)+')', [d.get(k) for k in columns])
                 for position, item in enumerate(d.get('items', [])):
                     c.execute('INSERT INTO todo_items (id,entry_id,content,stage,position,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
-                              (item['id'], d['id'], item['content'], item['stage'], position, item['created_at'], item['updated_at']))
+                              (item['id'], d['id'], item['content'], item['stage'], position, item['created_at'], d['updated_at']))
             columns = [r[1] for r in c.execute('PRAGMA table_info(file_uploads)')]
             for d in repository.uploads.find({}):
                 c.execute('INSERT INTO file_uploads ('+','.join(columns)+') VALUES ('+','.join('?' for _ in columns)+')', [d.get(k) for k in columns])

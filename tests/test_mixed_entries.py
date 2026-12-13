@@ -91,15 +91,25 @@ class MixedEntryTests(unittest.TestCase):
         self.server.json_call('/api/entries', 'DELETE')
         self.assertEqual(len(list((Path(self.temp.name) / 'uploads').iterdir())), 0)
 
-    def test_retention_removes_every_image_of_evicted_entry(self):
+    def test_history_keeps_every_image_beyond_display_limit(self):
         first, second = self.stage('retention-a.png'), self.stage('retention-b.png')
         entry = self.server.json_call('/api/entries', 'POST', {
-            'content': '将被淘汰', 'images': [{'id': first, 'position': 0}, {'id': second, 'position': 4}],
+            'content': '永久保留', 'images': [{'id': first, 'position': 0}, {'id': second, 'position': 4}],
             'client_key': uuid.uuid4().hex}, 201)['entry']
         for number in range(100):
             self.server.json_call('/api/entries', 'POST', {'content': f'后续记录 {number}'}, 201)
         self.assertEqual(len(self.server.json_call('/api/entries')['entries']), 100)
-        self.server.call(f'/api/entries/{entry["id"]}/images/{first}', expected=404)
+        self.assertEqual(self.server.db.entries.count_documents({}), 101)
+        third = self.stage('new-history.png')
+        self.server.json_call('/api/entries', 'POST', {
+            'content': '新图文', 'images': [{'id': third, 'position': 0}],
+            'client_key': uuid.uuid4().hex}, 201)
+        self.assertEqual(self.server.db.entries.count_documents({}), 102)
+        for token in (first, second):
+            data, _ = self.server.call(f'/api/entries/{entry["id"]}/images/{token}')
+            self.assertEqual(data, self.image)
+        self.assertEqual(len(list((Path(self.temp.name) / 'uploads').iterdir())), 3)
+        self.server.json_call('/api/entries', 'DELETE')
         self.assertEqual(len(list((Path(self.temp.name) / 'uploads').iterdir())), 0)
 
 

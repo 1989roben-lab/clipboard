@@ -312,6 +312,14 @@ def main() -> None:
         images = decoded_images()
         server.start()
         try:
+            cards = "/api/memberships"
+            for invalid in ({"name": " ", "expires": "2028-02-29"},
+                            {"name": "会员", "expires": "2027-02-29"}, {"name": "会员"}):
+                server.json_call(cards, "POST", invalid, expected=400)
+            card = server.json_call(cards, "POST", {"name": "次卡", "expires": "2028-02-29"}, 201)["membership"]
+            card_url = f"{cards}/{card['id']}"
+            card = server.json_call(card_url, "PATCH", {"name": "  年卡 ", "expires": "2029-03-01"})["membership"]
+            assert card["name"] == "年卡"
             page, page_headers = server.call("/")
             page_text = page.decode("utf-8")
             assert "interactive-widget=resizes-content" in page_text
@@ -398,7 +406,7 @@ def main() -> None:
             assert "Windows" not in page_text
             assert 'id="install-modal"' in page_text
             assert 'loadEntries({ force: true })' in page_text
-            assert 'register("/service-worker.js?v=50"' in page_text
+            assert 'register("/service-worker.js?v=54"' in page_text
             assert 'editor.addEventListener("compositionstart"' in page_text
             assert 'editor.addEventListener("compositionend"' in page_text
             assert "event.isComposing || editorIsComposing" in page_text
@@ -423,7 +431,7 @@ def main() -> None:
             assert page_headers.get_content_type() == "text/html"
             assert page_headers["Cache-Control"] == "no-store, max-age=0"
             versioned_page, versioned_page_headers = server.call(
-                "/?app=v50"
+                "/?app=v54"
             )
             assert versioned_page == page
             assert (
@@ -437,7 +445,7 @@ def main() -> None:
             manifest = json.loads(manifest_body)
             assert manifest["display"] == "standalone"
             assert manifest["name"] == "Memory"
-            assert manifest["start_url"] == "/?app=v50"
+            assert manifest["start_url"] == "/?app=v54"
             assert all("?v=14" in icon["src"] for icon in manifest["icons"])
             assert {icon["sizes"] for icon in manifest["icons"]} >= {
                 "192x192",
@@ -456,8 +464,8 @@ def main() -> None:
             worker_text = worker.decode("utf-8")
             assert 'url.pathname.startsWith("/api/")' in worker_text
             assert 'request.mode === "navigate"' in worker_text
-            assert '.catch(() => caches.match("/?app=v50"))' in worker_text
-            assert 'memory-shell-v50' in worker_text
+            assert 'await caches.match("/?app=v54")' in worker_text
+            assert 'memory-shell-v54' in worker_text
             assert 'ACTIVATE_UPDATE' in worker_text
             assert worker_headers.get_content_type() == "application/javascript"
             assert worker_headers["Cache-Control"] == "no-cache"
@@ -549,7 +557,7 @@ def main() -> None:
             assert staged["item"]["stage"] == 5
             after_stage = server.json_call("/api/entries")["entries"][0]
             assert after_stage["id"] == todo["id"]
-            assert after_stage["updated_at"] == original_todo_updated_at
+            assert after_stage["updated_at"] > original_todo_updated_at
             assert after_stage["items"][0]["stage"] == 5
             server.json_call(
                 f"/api/todo-items/{first_item['id']}",
@@ -646,7 +654,7 @@ def main() -> None:
                 for entry in after_pinned_stage
                 if entry["id"] == edited_todo["id"]
             )
-            assert pinned_todo["updated_at"] == edited_todo["updated_at"]
+            assert pinned_todo["updated_at"] > edited_todo["updated_at"]
             assert pinned_todo["items"][0]["stage"] == 4
 
             pin_text_pinned_at = server.db.entries.find_one({'_id': pin_text['id']})['pinned_at']
@@ -896,11 +904,10 @@ def main() -> None:
                 item["id"] != old_image["id"]
                 for item in entries
             )
-            server.call(
-                f"/api/images/{old_image['id']}",
-                expected=404,
-            )
-            assert not list((root / "uploads").iterdir())
+            downloaded, _ = server.call(f"/api/images/{old_image['id']}")
+            assert downloaded == images["test.png"][1]
+            assert server.db.entries.count_documents({}) == 101
+            assert list((root / "uploads").iterdir())
 
             server.json_call("/api/entries", "DELETE")
             persisted = server.upload(
@@ -915,6 +922,10 @@ def main() -> None:
             )
             server.stop()
             server.start()
+            assert server.json_call(cards)["memberships"] == [card]
+            server.json_call(card_url, "DELETE")
+            assert not server.json_call(cards)["memberships"]
+            server.json_call(card_url, "DELETE", expected=404)
             entries = server.json_call("/api/entries")["entries"]
             assert len(entries) == 1
             assert entries[0]["id"] == persisted["id"]
@@ -925,14 +936,14 @@ def main() -> None:
             assert downloaded == images["test.webp"][1]
 
             server.json_call("/api/entries", "DELETE")
-            pruned_todo = server.json_call(
+            retained_todo = server.json_call(
                 "/api/entries",
                 "POST",
-                {"type": "todo", "items": ["达到上限后删除"]},
+                {"type": "todo", "items": ["超过显示上限仍保留"]},
                 201,
             )["entry"]
             server.json_call(
-                f"/api/entries/{pruned_todo['id']}",
+                f"/api/entries/{retained_todo['id']}",
                 "PATCH",
                 {"pinned": True},
             )
@@ -945,7 +956,7 @@ def main() -> None:
                 )
             retained_entries = server.json_call("/api/entries")["entries"]
             assert len(retained_entries) == 100
-            assert retained_entries[0]["id"] == pruned_todo["id"]
+            assert retained_entries[0]["id"] == retained_todo["id"]
             assert retained_entries[0]["pinned"] is True
             assert sum(len(d.get('items', [])) for d in server.db.entries.find({})) == 1
             entry_ids = [d['id'] for d in server.db.entries.find({}).sort('id', 1)]
@@ -960,15 +971,16 @@ def main() -> None:
             )["entry"]
             after_all_pinned = server.json_call("/api/entries")["entries"]
             assert len(after_all_pinned) == 100
-            assert any(
-                entry["id"] == newcomer["id"]
-                for entry in after_all_pinned
-            )
+            # All 101 pinned entries sort ahead of the new unpinned entry.
+            assert all(entry["id"] != newcomer["id"] for entry in after_all_pinned)
+            assert server.db.entries.count_documents({}) == 102
+            assert server.db.entries.find_one({'_id': newcomer['id']}) is not None
+            assert server.db.entries.find_one({'_id': oldest_pinned_id}) is not None
             assert all(
                 entry["id"] != oldest_pinned_id
                 for entry in after_all_pinned
             )
-            assert sum(len(d.get('items', [])) for d in server.db.entries.find({})) == 0
+            assert sum(len(d.get('items', [])) for d in server.db.entries.find({})) == 1
             print(
                 json.dumps(
                     {
@@ -976,7 +988,8 @@ def main() -> None:
                         "attachments": "100 MB chunked",
                         "clear_all": "records and pending uploads",
                         "validation": "ok",
-                        "combined_retention": 100,
+                        "combined_retention": "unlimited",
+                        "list_limit": 100,
                         "restart_persistence": "ok",
                         "pwa": "installable shell-only cache",
                     },

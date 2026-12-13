@@ -30,11 +30,13 @@ class TodoInlineTests(unittest.TestCase):
         result = self.server.json_call(self.item_path, 'PATCH', {'content': ' 新内容 '})
         self.assertEqual(result['item'], {'id': self.ids[0], 'stage': 5, 'content': '新内容'})
         before = self.read()
+        self.assertGreater(before['updated_at'], self.entry['updated_at'])
         ids = list(reversed(self.ids))
         ordered = self.server.json_call(self.order_path, 'PATCH', {'item_ids': ids})['entry']
         self.assertEqual([i['id'] for i in ordered['items']], ids)
         self.assertEqual({i['id']: i for i in before['items']}, {i['id']: i for i in ordered['items']})
-        self.assertEqual(ordered['updated_at'], self.entry['updated_at'])
+        self.assertGreater(ordered['updated_at'], before['updated_at'])
+        self.assertTrue(all('updated_at' not in item for item in self.server.db.entries.find_one({'_id': self.entry['id']})['items']))
         self.server.stop()
         self.server.start()
         self.assertEqual(self.read(), ordered)
@@ -100,7 +102,7 @@ class TodoInlineTests(unittest.TestCase):
         items = result['entry']['items']
         self.assertEqual([(i['content'], i['stage']) for i in items], [('前', 5), ('后', 1), ('二', 1), ('三', 1)])
         self.assertEqual(items[0]['id'], self.ids[0])
-        self.assertEqual(result['entry']['updated_at'], self.entry['updated_at'])
+        self.assertGreater(result['entry']['updated_at'], self.entry['updated_at'])
         self.server.json_call(path, 'PATCH', {'action': 'delete', 'expected': '一'}, 409)
         self.assertEqual(self.read(), result['entry'])
         inserted = self.server.json_call(path, 'PATCH', {'action': 'insert', 'side': 'before', 'content': '新'})['entry']
@@ -121,6 +123,19 @@ class TodoInlineTests(unittest.TestCase):
             result = self.server.json_call(self.item_path + '/structure', 'PATCH', {'action': 'split', 'expected': '一', 'before': before, 'after': after})
             self.assertEqual({k: v for k, v in result['entry'].items() if k != 'revision'},
                              {k: v for k, v in self.entry.items() if k != 'revision'})
+
+    def test_no_op_writes_keep_list_timestamp(self):
+        self.server.json_call(self.item_path, 'PATCH', {'stage': 1, 'content': '一'})
+        self.server.json_call(self.order_path, 'PATCH', {'item_ids': self.ids})
+        self.server.json_call(f"/api/entries/{self.entry['id']}", 'PATCH', {'items': self.entry['items']})
+        self.assertEqual(self.read()['updated_at'], self.entry['updated_at'])
+
+    def test_item_edit_brings_old_list_into_visible_hundred(self):
+        for index in range(100):
+            self.server.json_call('/api/entries', 'POST', {'content': f'newer {index}'}, 201)
+        self.assertNotIn(self.entry['id'], [e['id'] for e in self.server.json_call('/api/entries')['entries']])
+        self.server.json_call(self.item_path, 'PATCH', {'stage': 2})
+        self.assertEqual(self.server.json_call('/api/entries')['entries'][0]['id'], self.entry['id'])
 
 
 if __name__ == '__main__':
